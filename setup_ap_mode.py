@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Persistently switch MaixCAM2 to AP mode.
+"""将 MaixCAM2 持久切换到 AP(热点) 模式。
 
-Edit AP_SSID/AP_PASSWORD/AP_CHANNEL, copy this one file to MaixCAM2, and run:
-    python3 start_ap.py
+使用: 修改下方 AP_SSID / AP_PASSWORD / AP_CHANNEL，把本文件拷到 MaixCAM2 后执行:
+    python3 setup_ap_mode.py
 
-The script is self-contained and uses only Python's standard library and tools
-already present in the inspected MaixCAM2 factory image.
+整体流程: 校验参数 -> 修补出厂 wifi.sh -> 写入 hostapd/udhcpd 配置 -> 置 AP 启动标记
+          -> systemd daemon-reload -> 用 systemd-run 在独立一次性服务里真正执行 AP 切换。
+脚本自包含，仅依赖 MaixCAM2 出厂镜像已有的 Python 标准库与系统工具。
 """
 
 from __future__ import annotations
@@ -125,6 +126,7 @@ def patch_factory_wifi_script() -> None:
 
 
 def install_persistent_configs() -> None:
+    # 生成 hostapd(热点) 与 udhcpd(DHCP) 配置，并原子写入 /boot、/etc 使其持久生效
     gateway = f"{AP_IPV4_PREFIX}.1"
     hostapd = "\n".join(
         (
@@ -165,6 +167,7 @@ def install_persistent_configs() -> None:
 
 
 def set_ap_boot_marker() -> None:
+    # 通过 /boot 下的标记文件决定开机进入哪种 WIFI 模式，这里置成 AP
     STA_MARKER.unlink(missing_ok=True)
     MONITOR_MARKER.unlink(missing_ok=True)
     AP_MARKER.touch(exist_ok=True)
@@ -181,6 +184,7 @@ def unload_driver_if_needed() -> None:
 
 
 def apply_ap_mode() -> None:
+    # 实际切换: 先停掉 STA 相关服务，再启动 wifi.service 加载 AP 模式的驱动与配置
     run(("systemctl", "stop", "udhcpc.service"), check=False)
     run(("systemctl", "stop", "wpa_supplicant.service"), check=False)
     run(("systemctl", "stop", "wifi.service"), check=False)
@@ -213,11 +217,15 @@ def main() -> int:
     if len(sys.argv) != 1:
         raise SetupError("this script takes no arguments")
 
+    # 1) 先校验参数，避免把非法值写入系统配置
     validate_settings()
+    # 2) 修补出厂 wifi.sh（修正 `ip add flush` 拼写、让 udhcpd 前台运行）
     patch_factory_wifi_script()
+    # 3) 生成并落盘 hostapd / udhcpd 配置，置 AP 启动标记
     install_persistent_configs()
     set_ap_boot_marker()
     run(("systemctl", "daemon-reload"))
+    # 4) 关键: 调度一个独立一次性服务，在后台真正执行 AP 切换
     schedule_apply()
     print(f"AP mode is persistent: SSID={AP_SSID!r}, address={AP_IPV4_PREFIX}.1")
     print("The current STA connection will disconnect shortly.")

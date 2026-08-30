@@ -2,6 +2,7 @@
 
 > 2026 年全国大学生电子设计竞赛 · H 题 · 车载平衡滚球运动控制系统
 > 本仓库为电赛期间基于 **Sipeed MaixCAM2** 开发的视觉与无线图传模块代码。
+> 更新记录见 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ---
 
@@ -32,8 +33,8 @@
 
 本仓库聚焦系统中**成本可控、快速落地**的难点的两个模块：
 
-1. **钢球视觉定位**：钢球在相机视野中本质是一个圆。`demo.py` 使用 OpenCV 常规图像处理（灰度 → 高斯模糊 → Canny 边缘 → 找轮廓 → 圆度判定 → 椭圆拟合求圆心），稳定地输出钢球在画面中的像素位置。由于摆杆安装位置固定，可预先标定中心 O 及 ±5 cm 对应的像素坐标，后续控制只需保证钢球像素落在目标区间即可。
-2. **无线图传**：基于 WebRTC。`start_ap.py` 将 MaixCAM2 切换到 AP（热点）模式，电脑连接该热点，浏览器访问 `http://10.88.0.1:8000` 即可实时查看画面；`restore_sta.py` 用于恢复到出厂 STA 模式。
+1. **钢球视觉定位**：钢球在相机视野中本质是一个圆。`ball_detect_webrtc.py` 使用 OpenCV 常规图像处理（灰度 → 高斯模糊 → Canny 边缘 → 找轮廓 → 圆度判定 → 椭圆拟合求圆心），稳定地输出钢球在画面中的像素位置。由于摆杆安装位置固定，可预先标定中心 O 及 ±5 cm 对应的像素坐标，后续控制只需保证钢球像素落在目标区间即可。
+2. **无线图传**：基于 WebRTC。`setup_ap_mode.py` 将 MaixCAM2 切换到 AP（热点）模式，电脑连接该热点，浏览器访问 `http://10.88.0.1:8000` 即可实时查看画面；`restore_sta_mode.py` 用于恢复到出厂 STA 模式。
 
 > 钢球识别亦可改用 YOLO 目标检测方案，本仓库给出了传统视觉 + 圆度判定的对比实现。
 
@@ -44,7 +45,7 @@
 - **主控/视觉**：Sipeed MaixCAM2（Linux + MaixPy 环境）
 - **摄像头**：MaixCAM2 板载摄像头（可用 `add_channel` 同时喂流与显示）
 - **显示**：板载显示屏，或通过 WebRTC 推流到电脑端
-- **执行/控制**：摆杆舵机、小车驱动、循迹传感器等（见说明.txt，源码未包含）
+- **执行/控制**：摆杆舵机、小车驱动、循迹传感器等（源码未包含）
 
 ---
 
@@ -52,12 +53,12 @@
 
 ```
 .
-├── README.md            # 本文件
-├── LICENSE              # MIT 许可证
-├── demo.py              # WebRTC 推流 + 钢球圆形检测定位
-├── start_ap.py          # 切 MaixCAM2 到 AP（热点）模式
-├── restore_sta.py       # 恢复 MaixCAM2 到出厂 STA 模式
-├── 说明.txt             # 原始思路说明
+├── README.md                  # 本文件
+├── CHANGELOG.md               # 更新记录
+├── LICENSE                    # MIT 许可证
+├── ball_detect_webrtc.py      # WebRTC 推流 + 钢球圆形检测定位
+├── setup_ap_mode.py           # 切 MaixCAM2 到 AP（热点）模式
+├── restore_sta_mode.py        # 恢复 MaixCAM2 到出厂 STA 模式
 └── docs/
     └── H题_车载平衡滚球运动控制系统.pdf   # 竞赛题面
 ```
@@ -68,10 +69,10 @@
 
 ### 1. 切换到 AP 模式并启动图传
 
-把 `start_ap.py` 拷贝到 MaixCAM2 上，按需修改 `AP_SSID` / `AP_PASSWORD` / `AP_CHANNEL`：
+把 `setup_ap_mode.py` 拷贝到 MaixCAM2 上，按需修改 `AP_SSID` / `AP_PASSWORD` / `AP_CHANNEL`：
 
 ```bash
-python3 start_ap.py
+python3 setup_ap_mode.py
 ```
 
 - 脚本会持久化地把 MaixCAM2 切为 **AP 模式**，默认热点名 `MaixCAM2`、密码 `12345678`、电脑端地址 `http://10.88.0.1:8000`。
@@ -80,7 +81,7 @@ python3 start_ap.py
 ### 2. 运行钢球检测
 
 ```bash
-python3 demo.py
+python3 ball_detect_webrtc.py
 ```
 
 - 开启 WebRTC 推流与板载显示，对每帧画面执行圆度判定的圆形检测，并以十字标记钢球圆心、绘制拟合椭圆。
@@ -89,14 +90,13 @@ python3 demo.py
 ### 3. 恢复到 STA 模式
 
 ```bash
-sudo python3 restore_sta.py
+sudo python3 restore_sta_mode.py
 ```
 
 - 需要 root 权限，会把 MaixCAM2 持久化恢复到出厂 STA 模式。
 
 ### 详细说明
 
-见 `说明.txt`：
 1. 无线图传基于 WebRTC，MaixCAM2 工作在 AP 模式分享热点，电脑端连接后访问 `10.88.0.1:8000`。
 2. 钢球识别本质是一个圆；示例给出一种识别思路，可实际运行检查效果。
 3. 钢球相对 PPR 管的位置，初步思路为识别其在整幅图像中的像素位置；因安装位置固定，可预先标定中心及 ±5 cm 对应的像素坐标，后续控制保证钢球在该像素区间内即可。

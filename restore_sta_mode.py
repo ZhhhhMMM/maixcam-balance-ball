@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Persistently restore the MaixCAM2 factory STA mode.
+"""将 MaixCAM2 持久恢复到出厂 STA(站点) 模式。
 
-Copy this one file to MaixCAM2 and run it without arguments:
-    python3 restore_sta.py
+把本文件拷到 MaixCAM2 后以 root 运行（不带参数）:
+    sudo python3 restore_sta_mode.py
+
+整体流程: 置 STA 启动标记 -> 用 systemd-run 调度一次独立服务，后台停止 AP/卸载驱动、
+          重启 wifi/wpa_supplicant/udhcpc 以回到 STA。
 """
 
 from __future__ import annotations
@@ -40,6 +43,7 @@ def require_root() -> None:
 
 
 def set_sta_boot_marker() -> None:
+    # 切换 /boot 下标记，让开机进入 STA 模式
     AP_MARKER.unlink(missing_ok=True)
     MONITOR_MARKER.unlink(missing_ok=True)
     STA_MARKER.touch(exist_ok=True)
@@ -56,6 +60,7 @@ def unload_driver_if_needed() -> None:
 
 
 def apply_sta_mode() -> None:
+    # 实际切换: 停止 AP 相关服务并卸载网卡驱动，再依次启动 wifi/wpa/udhcpc
     run(("systemctl", "stop", "udhcpc.service"), check=False)
     run(("systemctl", "stop", "wpa_supplicant.service"), check=False)
     run(("systemctl", "stop", "wifi.service"), check=False)
@@ -99,7 +104,9 @@ def main() -> int:
     if len(sys.argv) != 1:
         raise RestoreError("this script takes no arguments")
 
+    # 1) 置 STA 启动标记（开机后持久保持 STA）
     set_sta_boot_marker()
+    # 2) 关键: 调度独立一次性服务，在后台真正执行 STA 切换
     schedule_apply()
     print("STA mode is persistent and will remain selected after reboot.")
     print("The current AP connection will disconnect shortly.")

@@ -1,8 +1,16 @@
+"""
+MaixCAM2 钢球检测 + WebRTC 推流
+-------------------------------
+思路: 钢球在相机视野中是一个圆。对每帧图像依次做
+  灰度 -> 高斯模糊 -> Canny 边缘 -> 找轮廓 -> 圆度判定 -> 椭圆拟合求圆心，
+得到钢球圆心像素坐标 (center[0], center[1])，供后续摆杆控制定位钢球使用。
+"""
 from maix import time, webrtc, camera, image, display,err
 import platform
 import cv2
 import numpy as np
 
+# 形态学核(当前未启用膨胀/腐蚀，保留备用)
 kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5,5))
 
 def find_circle(img):
@@ -49,6 +57,7 @@ def find_circle(img):
 
             # 画椭圆并标识圆心
             cv2.ellipse(img_cv, (center, axes, angle), (0, 255, 0), 1)
+            # 关键输出: center 即钢球圆心像素坐标，后续控制据此定位摆杆上的钢球
             img.draw_cross(int(center[0]), int(center[1]), image.COLOR_BLUE)
 
     # 显示
@@ -57,7 +66,7 @@ def find_circle(img):
 
 def main():
 
-    # 开启webrtc推流
+    # 开启 webrtc 推流 + 板载显示（cam2 为显示通道，与推流通道共享画面）
     disp = display.Display()
     cam = camera.Camera(320, 240, image.Format.FMT_YVU420SP)
     cam2 = cam.add_channel(disp.width(), disp.height())
